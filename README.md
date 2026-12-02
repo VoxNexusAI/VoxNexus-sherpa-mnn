@@ -388,7 +388,7 @@ MNNConvert -f ONNX --modelFile silero_vad.onnx --MNNModel silero_vad.mnn --bizCo
 ## 6. Governance, Security & License
 
 - **Bug Reports**: Open a reproducible issue via **GitHub Issues**.
-- **Security Disclosures**: Report potential security vulnerabilities privately to **`opensource@voxnexus.ai`** (please do not disclose unpatched vulnerabilities in public issues).
+- **Security Disclosures**: Report potential security vulnerabilities privately to **`developer@voxnexus.ai`** (please do not disclose unpatched vulnerabilities in public issues).
 - **Pull Requests**: External Pull Requests are not merged directly at this stage; releases are published from audited upstream snapshots, and bug reports in GitHub Issues are incorporated into subsequent tagged releases.
 - **License**: Distributed under the **Apache License, Version 2.0** (see [`LICENSE`](LICENSE)). Upstream attributions and modification notes are documented in [`NOTICE`](NOTICE), and third-party license texts are collected in [`licenses/mnn-sherpa-third-party.txt`](licenses/mnn-sherpa-third-party.txt).
 
