@@ -1,0 +1,23 @@
+# Build directories & artifacts
+build/
+build-*/
+out/
+dist/
+models/
+
+# Never commit model weights
+*.mnn
+*.onnx
+*.bin
+*.pt
+*.pth
+*.ort
+
+# OS & editor files
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+__pycache__/
+*.pyc

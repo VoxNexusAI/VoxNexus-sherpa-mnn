@@ -1,0 +1,65 @@
+VoxNexus-sherpa-mnn
+Copyright (c) 2026 VoxNexus
+VoxNexus is a trademark of CYBERNEXUS TECHNOLOGY PTE. LTD.
+
+This product includes software developed by VoxNexus and licensed
+under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+================================================================================
+Upstream Attributions
+================================================================================
+
+1. Alibaba MNN (v3.6.2)
+   URL:       https://github.com/alibaba/MNN
+   Copyright: Copyright (c) 2018 Alibaba Group Holding Limited
+   License:   Apache License, Version 2.0
+
+2. Next-gen Kaldi sherpa-onnx & sherpa-mnn (v1.10.46 baseline)
+   URL:       https://github.com/k2-fsa/sherpa-onnx
+   URL:       https://github.com/alibaba/MNN/tree/master/apps/frameworks/sherpa-mnn
+   Copyright: Copyright (c) 2022-2025 Xiaomi Corporation and sherpa-onnx contributors
+              Copyright (c) 2025 MNN Team
+   License:   Apache License, Version 2.0
+
+3. Transitive Build-Time Audio, Decoding & Math Libraries
+   - kaldi-native-fbank v1.21.1 (Apache-2.0; includes KissFFT BSD-3-Clause)
+   - kaldi-decoder v0.2.6 (Apache-2.0)
+   - kaldifst v1.7.11 (Apache-2.0)
+   - OpenFst sherpa-onnx-2024-06-19 (Apache-2.0, Copyright Google Inc.)
+   - simple-sentencepiece v0.7 (Apache-2.0)
+   - Eigen v3.4.0 (MPL-2.0 / Apache-2.0)
+   See `licenses/mnn-sherpa-third-party.txt` for full third-party license texts,
+   including Silero VAD (MIT License) for optional voice activity detection models.
+
+================================================================================
+Summary of Modifications in VoxNexus-sherpa-mnn
+================================================================================
+
+`VoxNexus-sherpa-mnn` modifies selected runtime files in `third_party/MNN` and
+`sherpa-mnn` while preserving 100% compatibility with standard `MNNConvert 3.6.2`
+`.mnn` models and `sherpa-mnn/c-api/c-api.h` / `cxx-api.h` symbols:
+
+- Zero-Copy Model Loading & FlatBuffer Inspection:
+  * Added `MNN::Express::Module::extractInfo` (`Module.hpp`, `Module.cpp`) to read
+    input/output names and model metadata directly from the FlatBuffer header
+    without duplicate full-graph module loads.
+  * Added POSIX `mmap` (`MappedFile` in `file-utils.h` / `file-utils.cc`) and
+    Android `AAsset_getBuffer` zero-copy model file loading.
+  * Borrowed read-only FlatBuffer buffers (`AutoStorage.h`, `PipelineModule.cpp`,
+    `StaticModule.cpp`) during weight rearrangement to cut cold-start peak memory.
+- Transducer Streaming & Offline Inference Optimization:
+  * In-place single-stream encoder state reuse (`online-zipformer2-transducer-model.*`,
+    `online-zipformer-transducer-model.cc`, `online-conformer-transducer-model.cc`,
+    `online-transducer-model.cc`, `offline-transducer-model.cc`).
+  * Context-token suffix decoder embedding cache (`DecoderOutCache`) and ARM NEON
+    vectorized `LogAdd` / top-k beam pruning (`math.h`,
+    `online-transducer-modified-beam-search-decoder.*`,
+    `online-transducer-greedy-search-decoder.cc`).
+  * Thread scheduling affinity improvements (`ThreadPool.cpp`, `session.cc`).
+- CLI, Build Tooling & SDK Packaging:
+  * Added unified `cli/voxnexus-sherpa-mnn-cli.cc` supporting both `--mode streaming`
+    and `--mode offline` (plus optional `--vad-model` Silero VAD) on a single
+    shared MNN Streaming Zipformer2-Transducer model directory.
+  * Added turnkey Linux x64, macOS arm64, and Android (`arm64-v8a` / `armeabi-v7a`,
+    16 KB page-aligned) shared + static SDK build scripts and Hugging Face gated
+    model download helper (`scripts/download-hf-model.sh`).
