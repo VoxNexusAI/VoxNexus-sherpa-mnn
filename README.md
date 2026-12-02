@@ -66,26 +66,26 @@
 
 > **Benchmark Methodology**: Every number below comes from isolated cold-process runs on physical devices and production containers. Mobile benchmarks run in foreground scheduling groups; streaming benchmarks feed `16 kHz` mono PCM audio in `60 ms` (`960`-sample) chunks using `modified_beam_search` (`max_active_paths=4`, `blank_penalty=0.6` for Chinese and `0.0` for English).
 
-### 2.1 7-Platform Cold-Process Benchmark vs. Upstream `alibaba/MNN 3.6.2 + sherpa-mnn`
+### 2.1 7-Platform Cold-Process Latency & Memory Benchmark vs. Upstream `alibaba/MNN 3.6.2 + sherpa-mnn`
 
 - **Evaluated Model**: `VoxNexus-ASR-zh-28M-v1` (`MNNConvert 3.6.2 --weightQuantBits 8`, `32.5 MiB` unzipped `.mnn` graphs, `29.51 MiB` `.zip` bundle)
-- **Test Corpus**: Public `AISHELL` frozen 100-utterance test set (`496.38 s` total speech, `1,474` reference Chinese characters)
+- **Latency Test Corpus**: 100 utterances from the public `AISHELL-1` test split (`496.38 s` total speech)
 
-| Hardware Platform (Device / SoC / OS) | Threads | Stream RTF (`60 ms`)<br>`Upstream -> VoxNexus` | Offline Sync RTF<br>`Upstream -> VoxNexus` | Cold Model Load<br>`Upstream -> VoxNexus` | Engine Peak Phys / HWM<br>`Upstream -> VoxNexus` | `AISHELL-100` Accuracy (`CER%`) |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Apple Silicon (`macOS arm64`)** | `2T` | `0.0163 -> 0.0108` (**`-33.7%`**) | `0.0160 -> 0.0109` (**`-32.1%`**) | `144.0 -> 36.5 ms` (**`-74.6%`**) | `188.1 -> 76.4 MiB` (**`-59.3%`**) | Lossless (`0.00%` delta) |
-| **iPhone 16 Pro** (`Apple A18 Pro 3nm`, iOS 26.5 `arm64`) | `2T` | `0.0172 -> 0.0126` (**`-27.1%`**) | `0.0182 -> 0.0131` (**`-27.7%`**) | `149.2 -> 49.9 ms` (**`-66.6%`**) | `191.9 -> 82.3 MiB` (**`-57.1%`**) | **`5.22%`** (Upstream `5.36%`) |
-| **Galaxy S25 Ultra** (`Snapdragon 8 Elite 3nm`, Android 15 `arm64-v8a`) | `2T` | `0.0219 -> 0.0138` (**`-36.8%`**) | `0.0263 -> 0.0141` (**`-46.3%`**) | `153.6 -> 56.7 ms` (**`-63.1%`**) | `118.8 -> 72.2 MiB` (**`-39.3%`**) | **`5.22%`** (Upstream `5.29%`) |
-| **Google Pixel 8** (`Tensor G3 4nm`, Android 14 `arm64-v8a`) | `4T` | `0.0601 -> 0.0251` (**`-58.3%`**) | `0.0633 -> 0.0324` (**`-48.9%`**) | `295.1 -> 108.6 ms` (**`-63.2%`**) | `126.1 -> 80.6 MiB` (**`-36.1%`**) | **`5.22%`** (Upstream `5.29%`) |
-| **TECNO CN7c** (`Dimensity 7300 4nm`, Android 16 `arm64-v8a`) | `4T` | `0.0710 -> 0.0399` (**`-43.8%`**) | `0.0707 -> 0.0382` (**`-45.9%`**) | `320.3 -> 128.3 ms` (**`-59.9%`**) | `131.9 -> 95.7 MiB` (**`-27.5%`**) | **`5.22%`** (Upstream `5.29%`) |
-| **Motorola Moto G05** (`Helio G81 12nm`, Android 15 `arm64-v8a`) | `2T` | `0.2107 -> 0.1311` (**`-37.8%`**) | `0.2097 -> 0.1375` (**`-34.4%`**) | `743.4 -> 312.4 ms` (**`-58.0%`**) | `132.7 -> 89.1 MiB` (**`-32.9%`**) | **`5.22%`** (Upstream `5.29%`) |
-| **TECNO POP 7** (`UNISOC SC9863A 28nm A55`, 2GB RAM, Android 12 Go `armeabi-v7a`) | `4T` | `0.6231 -> 0.3888` (**`-37.6%`**) | `0.6268 -> 0.3856` (**`-38.5%`**) | `1,721.6 -> 720.6 ms` (**`-58.1%`**) | `113.2 -> 64.0 MiB` (**`-43.4%`**) | **`5.22%`** (100/100 utts) |
+| Hardware Platform (Device / SoC / OS) | Threads | Stream RTF (`60 ms`)<br>`Upstream -> VoxNexus` | Offline Sync RTF<br>`Upstream -> VoxNexus` | Cold Model Load<br>`Upstream -> VoxNexus` | Engine Peak Phys / HWM<br>`Upstream -> VoxNexus` |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **Apple Silicon (`macOS arm64`)** | `2T` | `0.0163 -> 0.0108` (**`-33.7%`**) | `0.0160 -> 0.0109` (**`-32.1%`**) | `144.0 -> 36.5 ms` (**`-74.6%`**) | `188.1 -> 76.4 MiB` (**`-59.3%`**) |
+| **iPhone 16 Pro** (`Apple A18 Pro 3nm`, iOS 26.5 `arm64`) | `2T` | `0.0172 -> 0.0126` (**`-27.1%`**) | `0.0182 -> 0.0131` (**`-27.7%`**) | `149.2 -> 49.9 ms` (**`-66.6%`**) | `191.9 -> 82.3 MiB` (**`-57.1%`**) |
+| **Galaxy S25 Ultra** (`Snapdragon 8 Elite 3nm`, Android 15 `arm64-v8a`) | `2T` | `0.0219 -> 0.0138` (**`-36.8%`**) | `0.0263 -> 0.0141` (**`-46.3%`**) | `153.6 -> 56.7 ms` (**`-63.1%`**) | `118.8 -> 72.2 MiB` (**`-39.3%`**) |
+| **Google Pixel 8** (`Tensor G3 4nm`, Android 14 `arm64-v8a`) | `4T` | `0.0601 -> 0.0251` (**`-58.3%`**) | `0.0633 -> 0.0324` (**`-48.9%`**) | `295.1 -> 108.6 ms` (**`-63.2%`**) | `126.1 -> 80.6 MiB` (**`-36.1%`**) |
+| **TECNO CN7c** (`Dimensity 7300 4nm`, Android 16 `arm64-v8a`) | `4T` | `0.0710 -> 0.0399` (**`-43.8%`**) | `0.0707 -> 0.0382` (**`-45.9%`**) | `320.3 -> 128.3 ms` (**`-59.9%`**) | `131.9 -> 95.7 MiB` (**`-27.5%`**) |
+| **Motorola Moto G05** (`Helio G81 12nm`, Android 15 `arm64-v8a`) | `2T` | `0.2107 -> 0.1311` (**`-37.8%`**) | `0.2097 -> 0.1375` (**`-34.4%`**) | `743.4 -> 312.4 ms` (**`-58.0%`**) | `132.7 -> 89.1 MiB` (**`-32.9%`**) |
+| **TECNO POP 7** (`UNISOC SC9863A 28nm A55`, 2GB RAM, Android 12 Go `armeabi-v7a`) | `4T` | `0.6231 -> 0.3888` (**`-37.6%`**) | `0.6268 -> 0.3856` (**`-38.5%`**) | `1,721.6 -> 720.6 ms` (**`-58.1%`**) | `113.2 -> 64.0 MiB` (**`-43.4%`**) |
 
 ### 2.2 Percentile Latency & Comparison vs. `sherpa-onnx v2.0.2` (`ONNX Runtime 1.28.2`)
 
 Measured on the same 6 mobile devices (`AISHELL-100`). Stripped native runtime binary size is **`3.00 - 4.89 MB`** for `VoxNexus-sherpa-mnn` vs. **`19.0 - 27.3 MB`** for `ONNX Runtime`:
 
-| Mobile Device | `VoxNexus` Active Chunk `P50 / P95` | `VoxNexus` Finalize `P50 / P95` | `VoxNexus` Offline Utt `P50 / P95` | `sherpa-onnx` Zipformer-Small CTC (`23M` INT8, `CER 6.11%`) | `sherpa-onnx` Xiaomi Zipformer (`35M` INT8, `CER 3.87%`) |
+| Mobile Device | `VoxNexus` Active Chunk `P50 / P95` | `VoxNexus` Finalize `P50 / P95` | `VoxNexus` Offline Utt `P50 / P95` | `sherpa-onnx` Zipformer-Small CTC (`23M` INT8) | `sherpa-onnx` Xiaomi Zipformer (`35M` INT8) |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **iPhone 16 Pro (`2T`)** | `11.1 / 13.2 ms` | `10.0 / 19.5 ms` | `59.3 / 98.9 ms` | Stream RTF `0.0137` · Load `271.2 ms` | Stream RTF `0.0305` · Load `583.9 ms` |
 | **Galaxy S25 Ultra (`2T`/`4T`)** | `12.1 / 15.7 ms` | `10.3 / 19.9 ms` | `65.9 / 104.0 ms` | Stream RTF `0.0161` · Load `445.8 ms` | Stream RTF `0.0431` · Load `1.02 s` |
@@ -96,12 +96,12 @@ Measured on the same 6 mobile devices (`AISHELL-100`). Stripped native runtime b
 
 ### 2.3 Cloud Container (`linux-x86_64` 2 vCPU) Benchmark & Official Model Specifications
 
-Verified on Hugging Face Spaces `cpu-basic` (`linux-x86_64`, `2 vCPU` quota, `2` worker threads, `4.00 s` `16 kHz` Chinese and English speech samples with `Silero VAD` enabled):
+Verified on Hugging Face Spaces `cpu-basic` (`linux-x86_64`, `2 vCPU` quota, `2` worker threads, `4.00 s` `16 kHz` Chinese and English speech samples with `Silero VAD` enabled), alongside official [`Open VN`](https://github.com/VoxNexusAI/voxnexus-asr-bench) accuracy from the VoxNexus ASR technical report:
 
-| Official Model Repository | Params / Vocab | MNN W8 Footprint | Stream Latency (`RTF`) | Offline Latency (`RTF`) | Speed & Size Advantage vs. Baselines | Recognition Accuracy Baseline |
+| Official Model Repository | Params / Vocab | MNN W8 Footprint | Stream Latency (`RTF`) | Offline Latency (`RTF`) | Speed & Size Advantage vs. Baselines | Official `Open VN` Accuracy |
 | --- | :---: | :---: | :---: | :---: | --- | --- |
-| **[`VoxNexus-ASR-zh-28M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1)** | `28.9M` (`vocab=3,000`) | `29.51 MiB` (`.zip`)<br>`32.5 MiB` (`.mnn`) | **`232.3 ms`**<br>(`RTF 0.0581`) | **`242.0 ms`**<br>(`RTF 0.0605`) | **`3.36x` faster & `7.7x` smaller** than `FunASR Streaming Paraformer INT8` (`781.5 ms`, `226.2 MiB`); **`1.90x` faster** than reference FP32 ONNX (`441.9 ms`) | **`5.22%` CER** on `AISHELL` 100-utterance test set |
-| **[`VoxNexus-ASR-en-24M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1)** | `24.3M` (`vocab=756`) | `24.50 MiB` (`.zip`)<br>`26.6 MiB` (`.mnn`) | **`247.7 ms`**<br>(`RTF 0.0619`) | **`278.1 ms`**<br>(`RTF 0.0695`) | **`1.37x` faster & `2.8x` smaller** than `Streaming Zipformer-2025 EN Kroko` (`338.7 ms`, `67.8 MiB`) with shared `Silero VAD` | **`4.62%` WER** on `LibriSpeech test-clean`; **`6.85%` micro-WER** across 4-domain real speech (`clean/other/AMI/Earnings22`, `332.8 s`), with native casing & punctuation |
+| **[`VoxNexus-ASR-zh-28M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1)** | `28.9M` (`vocab=3,000`) | `29.51 MiB` (`.zip`)<br>`32.5 MiB` (`.mnn`) | **`232.3 ms`**<br>(`RTF 0.0581`) | **`242.0 ms`**<br>(`RTF 0.0605`) | **`3.36x` faster & `7.7x` smaller** than `FunASR Streaming Paraformer INT8` (`781.5 ms`, `226.2 MiB`); **`1.90x` faster** than reference FP32 ONNX (`441.9 ms`) | **`11.35%` offline / `12.76%` streaming (`0.96 s`) CER** on `Open VN` Mandarin (`380.0 h`, 20 sets) |
+| **[`VoxNexus-ASR-en-24M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1)** | `24.3M` (`vocab=756`) | `24.50 MiB` (`.zip`)<br>`26.6 MiB` (`.mnn`) | **`247.7 ms`**<br>(`RTF 0.0619`) | **`278.1 ms`**<br>(`RTF 0.0695`) | **`1.37x` faster & `2.8x` smaller** than `Streaming Zipformer-2025 EN Kroko` (`338.7 ms`, `67.8 MiB`) with shared `Silero VAD` | **`11.81%` offline / `13.09%` streaming (`0.96 s`) WER** on `Open VN` English (`865.6 h`, 27 sets); **`7.98%` / `8.94%` WER** on Open ASR Leaderboard (7 sets) |
 
 ---
 
