@@ -1,6 +1,8 @@
 // sherpa-mnn/csrc/offline-transducer-model.h
 //
 // Copyright (c)  2023  Xiaomi Corporation
+// Modifications Copyright (c) 2026 VoxNexus (Apache-2.0)
+// Modified in VoxNexus-sherpa-mnn for zero-copy model loading and transducer inference optimization.
 #ifndef SHERPA_ONNX_CSRC_OFFLINE_TRANSDUCER_MODEL_H_
 #define SHERPA_ONNX_CSRC_OFFLINE_TRANSDUCER_MODEL_H_
 
@@ -79,6 +81,10 @@ class OfflineTransducerModel {
   /** Return an allocator for allocating memory
    */
   MNNAllocator *Allocator() const;
+
+  /** Keep this model's runtime thread pool active across an utterance decode.
+   */
+  std::shared_ptr<MNN::Express::Executor::Activation> Activate() const;
 
   /** Build decoder_input from the current results.
    *

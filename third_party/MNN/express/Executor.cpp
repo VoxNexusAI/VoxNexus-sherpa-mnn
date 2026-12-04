@@ -279,6 +279,10 @@ void Executor::RuntimeManager::applyMetaToRuntime() const {
     }
 }
 
+std::shared_ptr<Executor::Activation> Executor::RuntimeManager::activte() const {
+    return std::shared_ptr<Executor::Activation>(new Executor::Activation(mInside->mRuntime));
+}
+
 bool Executor::RuntimeManager::getInfo(Interpreter::SessionInfoCode code, void* ptr) {
     // Only support get memory
     switch (code) {

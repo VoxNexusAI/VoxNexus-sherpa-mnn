@@ -1,6 +1,8 @@
 // sherpa-mnn/csrc/offline-recognizer-transducer-impl.h
 //
 // Copyright (c)  2022-2023  Xiaomi Corporation
+// Modifications Copyright (c) 2026 VoxNexus (Apache-2.0)
+// Modified in VoxNexus-sherpa-mnn for zero-copy model loading and transducer inference optimization.
 
 #ifndef SHERPA_ONNX_CSRC_OFFLINE_RECOGNIZER_TRANSDUCER_IMPL_H_
 #define SHERPA_ONNX_CSRC_OFFLINE_RECOGNIZER_TRANSDUCER_IMPL_H_
@@ -13,6 +15,11 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
+#include <MNN/expr/ExecutorScope.hpp>
 
 #include "sherpa-mnn/csrc/context-graph.h"
 #include "sherpa-mnn/csrc/log.h"
@@ -191,44 +198,68 @@ class OfflineRecognizerTransducerImpl : public OfflineRecognizerImpl {
   }
 
   void DecodeStreams(OfflineStream **ss, int32_t n) const override {
+#if defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#endif
+    auto active_guard = model_->Activate();
     auto memory_info =
         (MNNAllocator*)(nullptr);
 
     int32_t feat_dim = ss[0]->FeatureDim();
 
-    std::vector<MNN::Express::VARP> features;
-
-    features.reserve(n);
-
-    std::vector<std::vector<float>> features_vec(n);
+    MNN::Express::VARP x{nullptr};
+    MNN::Express::VARP x_length{nullptr};
+    std::vector<std::vector<float>> features_vec;
     std::vector<int> features_length_vec(n);
-    for (int32_t i = 0; i != n; ++i) {
-      auto f = ss[i]->GetFrames();
-      int32_t num_frames = f.size() / feat_dim;
 
-      features_length_vec[i] = num_frames;
-      features_vec[i] = std::move(f);
+    if (n == 1) {
+      features_vec.resize(1);
+      features_vec[0] = ss[0]->GetFrames();
+      int32_t num_frames =
+          static_cast<int32_t>(features_vec[0].size()) / feat_dim;
+      features_length_vec[0] = num_frames;
 
-      std::array<int, 2> shape = {num_frames, feat_dim};
+      std::array<int, 3> shape = {1, num_frames, feat_dim};
+      x = MNNUtilsCreateTensor(memory_info, features_vec[0].data(),
+                               features_vec[0].size(), shape.data(),
+                               shape.size());
 
-      MNN::Express::VARP x = MNNUtilsCreateTensor(
-          memory_info, features_vec[i].data(), features_vec[i].size(),
-          shape.data(), shape.size());
-      features.push_back(std::move(x));
+      std::array<int, 1> features_length_shape = {1};
+      x_length = MNNUtilsCreateTensor(
+          memory_info, features_length_vec.data(), 1,
+          features_length_shape.data(), features_length_shape.size());
+    } else {
+      std::vector<MNN::Express::VARP> features;
+      features.reserve(n);
+      features_vec.resize(n);
+      for (int32_t i = 0; i != n; ++i) {
+        auto f = ss[i]->GetFrames();
+        int32_t num_frames = f.size() / feat_dim;
+
+        features_length_vec[i] = num_frames;
+        features_vec[i] = std::move(f);
+
+        std::array<int, 2> shape = {num_frames, feat_dim};
+
+        MNN::Express::VARP xi = MNNUtilsCreateTensor(
+            memory_info, features_vec[i].data(), features_vec[i].size(),
+            shape.data(), shape.size());
+        features.push_back(std::move(xi));
+      }
+
+      std::vector<MNN::Express::VARP> features_pointer(n);
+      for (int32_t i = 0; i != n; ++i) {
+        features_pointer[i] = features[i];
+      }
+
+      std::array<int, 1> features_length_shape = {n};
+      x_length = MNNUtilsCreateTensor(
+          memory_info, features_length_vec.data(), n,
+          features_length_shape.data(), features_length_shape.size());
+
+      x = PadSequence(model_->Allocator(), features_pointer,
+                      -23.025850929940457f);
     }
-
-    std::vector<MNN::Express::VARP> features_pointer(n);
-    for (int32_t i = 0; i != n; ++i) {
-      features_pointer[i] = features[i];
-    }
-
-    std::array<int, 1> features_length_shape = {n};
-    MNN::Express::VARP x_length = MNNUtilsCreateTensor(
-        memory_info, features_length_vec.data(), n,
-        features_length_shape.data(), features_length_shape.size());
-
-    MNN::Express::VARP x = PadSequence(model_->Allocator(), features_pointer,
-                               -23.025850929940457f);
 
     auto t = model_->RunEncoder(std::move(x), std::move(x_length));
     auto results =

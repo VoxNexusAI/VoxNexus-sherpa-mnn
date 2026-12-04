@@ -2,6 +2,18 @@
 
 All notable changes to **`VoxNexus-sherpa-mnn`** are documented in this file.
 
+## [v0.1.1] - 2026-12-04
+
+### Added & Optimized
+- **Full-Context Non-Streaming `OfflineTransducer` Inference Acceleration**:
+  - Eliminated duplicate `ReadFile` + full-graph `Module::load` probing in `OfflineRecognizerImpl::Create` via fast-path `model_type` routing (`transducer`, `conformer`, `zipformer`, `zipformer2`) and header-only FlatBuffer metadata inspection (`MappedFile` + `MNN::Express::Module::extractInfo`).
+  - Added utterance-scoped runtime thread-pool activation (`Executor::RuntimeManager::activte()` / `OfflineTransducerModel::Activate`) and single-utterance zero-copy tensor paths in `OfflineRecognizerTransducerImpl::DecodeStreams`, bypassing redundant `PadSequence` and `PackPaddedSequence` buffer copies.
+  - Ported `DecoderOutCache` context-suffix caching, fixed-shape `[max_active_paths, dim]` joiner input buffers, and single-pass ARM NEON `RowLogSumExpTopK` / `ArgMaxWithBlankPenalty` search to `OfflineTransducerModifiedBeamSearchDecoder` and `OfflineTransducerGreedySearchDecoder` with 100% lossless transcript equivalence and full C API (`c-api.h`) binary backward compatibility.
+- **Smart CLI Model Graph Detection & `--variant <streaming|offline>` Downloader**:
+  - `voxnexus-sherpa-mnn-cli` (`v0.1.1`) inspects `encoder.mnn` inputs and metadata via `Module::extractInfo` in microseconds: `--mode offline` automatically routes 2-input full-context encoders (`mnn-offline/`) to `SherpaMnnOfflineRecognizer` without requiring `--offline-recognizer`, and `--mode streaming` emits a clear error message if given a non-streaming 2-input encoder.
+  - `scripts/download-hf-model.sh` adds `--variant <streaming|offline>` (and `--offline` / `--streaming` aliases) to download either `mnn/*` (default) or `mnn-offline/*` from official gated Hugging Face model repositories.
+  - Updated prebuilt SDK tarballs across all 10 target platforms and CycloneDX 1.5 SBOM (`VoxNexus-sherpa-mnn-v0.1.1.cdx.json`).
+
 ## [v0.1.0] - 2026-11-27
 
 ### Added

@@ -110,6 +110,9 @@ cp -f "${OUT_DIR}/sherpa-build/lib/"*.a "${SDK_DIR}/lib/"
 cp -R "${OUT_DIR}/mnn-shared-install/include/MNN" "${SDK_DIR}/include/"
 cp -R "${OUT_DIR}/sherpa-install/include/sherpa-mnn" "${SDK_DIR}/include/"
 cp -R "${REPO_ROOT}/examples/android-jni-minimal" "${SDK_DIR}/examples/"
+if [[ -d "${REPO_ROOT}/licenses" ]]; then
+  cp -R "${REPO_ROOT}/licenses" "${SDK_DIR}/"
+fi
 cp -f "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/NOTICE" "${REPO_ROOT}/README.md" "${SDK_DIR}/"
 
 LLVM_STRIP="$(find "${ANDROID_NDK}/toolchains/llvm/prebuilt" -name llvm-strip 2>/dev/null | head -n 1 || true)"

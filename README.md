@@ -50,13 +50,13 @@
 
 1. **Substantial Edge Speedups & Memory Savings with Lossless Accuracy**  
    Compared against upstream `alibaba/MNN 3.6.2 + sherpa-mnn`, `VoxNexus-sherpa-mnn` reduces **streaming and offline real-time factor (RTF) by `27.1% - 58.3%`**, **cold model load latency by `58.0% - 74.6%`**, and **peak physical memory footprint by `27.5% - 59.3%`** across 7 hardware tiers with lossless recognition accuracy.
-2. **Unified Dual-Mode Execution from a Single Model Package**  
-   A single `VoxNexus-ASR-zh-28M-v1` or `VoxNexus-ASR-en-24M-v1` model directory (`encoder.mnn`, `decoder.mnn`, `joiner.mnn`, `tokens.txt`) powers both **low-latency `60 ms` chunked streaming transcription** and **whole-utterance / Silero VAD-segmented offline transcription**, avoiding duplicate model assets on device.
-3. **Four Core Zero-Custom-Op Architectural Optimizations**
-   - **Header-Only FlatBuffer Metadata Inspection (`Module::extractInfo`) + POSIX `mmap` (`MappedFile`)**: Reads input/output tensor names and graph metadata directly from the FlatBuffer root table in microseconds, eliminating duplicate full-graph `Module::load` probes during initialization, mapping `.mnn` files read-only via `mmap` / Android `AAsset_getBuffer`, and borrowing read-only FlatBuffer storage (`BufferStorage`) during weight pre-rearrangement.
-   - **Zero-Reallocation In-Place Single-Stream Encoder State Reuse (`batch_size == 1`)**: Bypasses 124 per-chunk `Cat` and `Unbind` tensor clones in Streaming Zipformer2 and updates persistent stream state tensors in place without triggering `StaticModule` or `Backend::STATIC` buffer churn.
-   - **Stateless Decoder Context-Suffix Cache (`DecoderOutCache`) + Fixed-Shape Joiner**: Caches decoder embeddings keyed by the `context_size` token suffix so `decoder.mnn` runs only when a new token is emitted, while maintaining persistent `[max_active_paths, dim]` joiner buffers to eliminate thousands of `MNN::Session::resize()` calls.
-   - **Single-Pass ARM NEON `RowLogSumExpTopK` Beam Search + Chunk-Scoped ThreadPool Activation**: Replaces repeated full-vocabulary copies, scalar `LogSoftmax` passes, and `std::partial_sort` with a single read-only ARM NEON scan (AArch64 + ARMv7 NEON + portable scalar fallback) alongside a lock-free `Executor::Activation` scope per chunk.
+2. **Unified Dual-Mode & Dedicated Full-Context Offline Execution**  
+   A single `VoxNexus-ASR-zh-28M-v1` or `VoxNexus-ASR-en-24M-v1` streaming model directory (`mnn/`) powers both **low-latency `60 ms` chunked streaming transcription** and **whole-utterance / Silero VAD-segmented offline transcription** without duplicate on-device weights, while `v0.1.1+` also natively accelerates dedicated **full-context non-streaming Zipformer2-Transducer (`mnn-offline/`, `OfflineTransducer`)** graphs with automatic CLI model-graph routing.
+3. **Four Core Zero-Custom-Op Architectural Optimizations (Streaming & `OfflineTransducer`)**
+   - **Header-Only FlatBuffer Metadata Inspection (`Module::extractInfo`) + POSIX `mmap` (`MappedFile`)**: Reads input/output tensor names and graph metadata directly from the FlatBuffer root table in microseconds, eliminating duplicate full-graph `Module::load` probes during both `OnlineRecognizer` and `OfflineRecognizer` initialization, mapping `.mnn` files read-only via `mmap` / Android `AAsset_getBuffer`, and borrowing read-only FlatBuffer storage (`BufferStorage`) during weight pre-rearrangement.
+   - **Zero-Reallocation Single-Stream State Reuse & Zero-Copy Offline Sequence Framing (`batch_size == 1`)**: Bypasses 124 per-chunk `Cat` and `Unbind` tensor clones in Streaming Zipformer2 and eliminates redundant `PadSequence` / `PackPaddedSequence` transposes and frame copies in single-utterance `OfflineTransducer` decoding.
+   - **Stateless Decoder Context-Suffix Cache (`DecoderOutCache`) + Fixed-Shape Joiner**: Caches decoder embeddings keyed by the `context_size` token suffix across both streaming and offline transducer decoders so `decoder.mnn` runs only when a new token suffix appears, while maintaining persistent `[max_active_paths, dim]` joiner buffers to eliminate `MNN::Session::resize()` churn.
+   - **Single-Pass ARM NEON `RowLogSumExpTopK` Beam Search + Runtime ThreadPool Activation**: Replaces repeated full-vocabulary copies, scalar `LogSoftmax` passes, and `std::partial_sort` with a single read-only ARM NEON scan (AArch64 + ARMv7 NEON + portable scalar fallback) alongside chunk/utterance-scoped `Executor::RuntimeManager::activte()` thread-pool guards.
 4. **Broad Cross-Platform Coverage & Android 15+ 16 KB Page Alignment**  
    Ships 10 prebuilt SDK packages across `Linux` (`x86_64` AVX-512/AVX2 & `arm64` AArch64), `macOS` (`arm64` Apple Silicon & `x86_64` Intel), `Windows` (`x86_64` PE64 DLL/EXE/static), `Android` (`arm64-v8a`, `armeabi-v7a`, and `x86_64`, with `-Wl,-z,max-page-size=16384` 16 KB page alignment on 64-bit ABIs for Android 15+), and `iOS` (`arm64` static SDK + universal `VoxNexusSherpaMnn.xcframework` covering `ios-arm64` device and `ios-arm64_x86_64-simulator`).
 
@@ -114,8 +114,8 @@ flowchart TD
     REG["Commercial License Portal (voxnexus.ai/community-license/register)"]
     HF_ZH["HF Model: voxnexusai/VoxNexus-ASR-zh-28M-v1 (29.51 MiB .zip + .mnn/.onnx)"]
     HF_EN["HF Model: voxnexusai/VoxNexus-ASR-en-24M-v1 (24.50 MiB .zip + .mnn/.onnx)"]
-    ENG["C/C++ Runtime: VoxNexusAI/VoxNexus-sherpa-mnn v0.1.0 (MNN 3.6.2 + Silero VAD + CLI + 10 SDKs)"]
-    DEMO["Client Demos: VoxNexusAI/VoxNexus-ASR-Demo v0.1.0 (Android / iOS / macOS / Win / Linux / Self-Hosted Web)"]
+    ENG["C/C++ Runtime: VoxNexusAI/VoxNexus-sherpa-mnn v0.1.1 (MNN 3.6.2 + Silero VAD + CLI + 10 SDKs)"]
+    DEMO["Client Demos: VoxNexusAI/VoxNexus-ASR-Demo v0.1.0+ (Android / iOS / macOS / Win / Linux / Self-Hosted Web)"]
     SPC["Web Space: VoxNexusAI/VoxNexus-ASR-Space -> voxnexusai/voxnexus-asr-demo (ctypes + Arena)"]
 
     REG -. "Gated Access & Commercial Registration" .-> HF_ZH
@@ -134,9 +134,9 @@ flowchart TD
 
 | Ecosystem Layer | Repository / Resource | Version | Artifacts & Sizes | Upstream Dependency & Integration Link | License |
 | --- | --- | :---: | --- | --- | --- |
-| **1. C/C++ Inference Runtime (This Repo)** | [`VoxNexusAI/VoxNexus-sherpa-mnn`](https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn) | `v0.1.0` | 10 prebuilt SDKs: `linux-x64` (`8.65 MB`), `linux-arm64` (`8.32 MB`), `macos-arm64` (`6.35 MB`), `macos-x64` (`7.43 MB`), `windows-x64` (`9.64 MB`), `android-arm64-v8a` (`7.72 MB`), `android-armeabi-v7a` (`7.01 MB`), `android-x86_64` (`8.04 MB`), `ios-arm64` (`4.38 MB`), `ios-xcframework` (`13.31 MB`) | Optimized `alibaba/MNN 3.6.2` (`third_party/MNN`) + `sherpa-mnn` (`v1.10.46` C API compatible) | Apache-2.0 |
-| **2. Chinese Edge Model Weights** | [`voxnexusai/VoxNexus-ASR-zh-28M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1) | `v1` | `VoxNexus-ASR-zh-mnn.zip` (`29.51 MiB`) + loose `.mnn` (`32.5 MiB`) + FP32 `.onnx` (`99.6 MiB`) | Exported via standard `MNNConvert 3.6.2 --weightQuantBits 8`; pulled via `./scripts/download-hf-model.sh zh` | VoxNexus ASR Community 1.0 |
-| **3. English Edge Model Weights** | [`voxnexusai/VoxNexus-ASR-en-24M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1) | `v1` | `VoxNexus-ASR-en-mnn.zip` (`24.50 MiB`) + loose `.mnn` (`26.6 MiB`) + FP32 `.onnx` (`90.8 MiB`) | Exported via standard `MNNConvert 3.6.2 --weightQuantBits 8`; pulled via `./scripts/download-hf-model.sh en` | VoxNexus ASR Community 1.0 |
+| **1. C/C++ Inference Runtime (This Repo)** | [`VoxNexusAI/VoxNexus-sherpa-mnn`](https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn) | `v0.1.1` | 10 prebuilt SDKs: `linux-x64` (`8.98 MB`), `linux-arm64` (`8.26 MB`), `macos-arm64` (`6.39 MB`), `macos-x64` (`7.47 MB`), `windows-x64` (`9.58 MB`), `android-arm64-v8a` (`7.77 MB`), `android-armeabi-v7a` (`7.06 MB`), `android-x86_64` (`8.08 MB`), `ios-arm64` (`4.39 MB`), `ios-xcframework` (`13.36 MB`) | Optimized `alibaba/MNN 3.6.2` (`third_party/MNN`) + `sherpa-mnn` (`v1.10.46` C API compatible) | Apache-2.0 |
+| **2. Chinese Edge Model Weights** | [`voxnexusai/VoxNexus-ASR-zh-28M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1) | `v1` | Streaming (`mnn/`) & Full-Context Offline (`mnn-offline/`) W8 `.mnn` + FP32 `.onnx` | Exported via standard `MNNConvert 3.6.2 --weightQuantBits 8`; pulled via `./scripts/download-hf-model.sh zh [--variant streaming\|offline]` | VoxNexus ASR Community 1.0 |
+| **3. English Edge Model Weights** | [`voxnexusai/VoxNexus-ASR-en-24M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1) | `v1` | Streaming (`mnn/`) & Full-Context Offline (`mnn-offline/`) W8 `.mnn` + FP32 `.onnx` | Exported via standard `MNNConvert 3.6.2 --weightQuantBits 8`; pulled via `./scripts/download-hf-model.sh en [--variant streaming\|offline]` | VoxNexus ASR Community 1.0 |
 | **4. Voice Activity Detector** | [`snakers4/silero-vad`](https://github.com/snakers4/silero-vad) | `v4/v5` | `silero_vad.mnn` (`2.31 MB` release asset) | Open-source Silero VAD exported to MNN 3.6.2; staged via `--with-vad` or `fetch-prebuilt-sdk.sh` | MIT |
 | **5. Multi-Platform Client Demos** | [`VoxNexusAI/VoxNexus-ASR-Demo`](https://github.com/VoxNexusAI/VoxNexus-ASR-Demo) | `v0.1.0` | Native apps (`Android`, `iOS`, `macOS`, `Windows`, `Linux`) + Self-Hosted Web Studio | Each platform directory (`android/`, `ios/`, `macos/`, `windows/`, `linux/`, `web/`) stages `v0.1.0` prebuilt SDKs via `./scripts/fetch-prebuilt-sdk.sh` | Apache-2.0 |
 | **6. Web Evaluation Space** | [`VoxNexusAI/VoxNexus-ASR-Space`](https://github.com/VoxNexusAI/VoxNexus-ASR-Space)<br>[`voxnexusai/voxnexus-asr-demo`](https://huggingface.co/spaces/voxnexusai/voxnexus-asr-demo) | `v0.1.0` | `voxnexus_mnn_wrapper.py` + `runtime/linux-x64/` | Python `ctypes` binding to `linux-x64` `libMNN.so` and `libsherpa-mnn-c-api.so` | Apache-2.0 |
@@ -159,28 +159,30 @@ git clone https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn.git && cd VoxNexus-s
 ```
 
 ```bash
+# Default (--variant streaming): downloads dual-mode streaming weights (mnn/*)
 ./scripts/download-hf-model.sh zh --token "$HF_TOKEN" --out-dir ./models/zh --with-vad
-```
-
-```bash
 ./scripts/download-hf-model.sh en --token "$HF_TOKEN" --out-dir ./models/en --with-vad
+
+# Optional (--variant offline / --offline): downloads full-context non-streaming weights (mnn-offline/*)
+./scripts/download-hf-model.sh zh --variant offline --token "$HF_TOKEN" --out-dir ./models/zh-offline --with-vad
+./scripts/download-hf-model.sh en --variant offline --token "$HF_TOKEN" --out-dir ./models/en-offline --with-vad
 ```
 
 *(If your token has not unlocked the gated model repository yet, `download-hf-model.sh` catches HTTP `401`/`403` and prints step-by-step instructions.)*
 
 ### Step 2: Download Prebuilt SDK Tarball (or Build Locally)
 
-- **Option A — Extract Official Prebuilt Release (`v0.1.0`)**:
+- **Option A — Extract Official Prebuilt Release (`v0.1.1`)**:
   - **macOS Apple Silicon (`arm64`) / Intel (`x86_64`)**:
     ```bash
-    curl -fLO https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn/releases/download/v0.1.0/VoxNexus-sherpa-mnn-v0.1.0-macos-arm64.tar.gz && tar -xzf VoxNexus-sherpa-mnn-v0.1.0-macos-arm64.tar.gz
+    curl -fLO https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn/releases/download/v0.1.1/VoxNexus-sherpa-mnn-v0.1.1-macos-arm64.tar.gz && tar -xzf VoxNexus-sherpa-mnn-v0.1.1-macos-arm64.tar.gz
     ```
     *(For Intel Macs, substitute `macos-x64`.)*
   - **Linux (`x86_64` / `arm64`, Ubuntu 22.04+ / glibc 2.35+)**:
     ```bash
-    curl -fLO https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn/releases/download/v0.1.0/VoxNexus-sherpa-mnn-v0.1.0-linux-x64.tar.gz && tar -xzf VoxNexus-sherpa-mnn-v0.1.0-linux-x64.tar.gz
+    curl -fLO https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn/releases/download/v0.1.1/VoxNexus-sherpa-mnn-v0.1.1-linux-x64.tar.gz && tar -xzf VoxNexus-sherpa-mnn-v0.1.1-linux-x64.tar.gz
     ```
-    *(For ARM64 Linux servers/SBCs, substitute `linux-arm64`; for Windows `x86_64`, download `VoxNexus-sherpa-mnn-v0.1.0-windows-x64.tar.gz`.)*
+    *(For ARM64 Linux servers/SBCs, substitute `linux-arm64`; for Windows `x86_64`, download `VoxNexus-sherpa-mnn-v0.1.1-windows-x64.tar.gz`.)*
 
 - **Option B — Build from Source in One Command (outputs to `build/<platform>/sdk/`)**:
   - **macOS (`arm64` / `x86_64`)**: `./scripts/build-macos-arm64.sh` or `./scripts/build-macos-x64.sh`
@@ -188,17 +190,18 @@ git clone https://github.com/VoxNexusAI/VoxNexus-sherpa-mnn.git && cd VoxNexus-s
 
 ### Step 3: Run Streaming & Offline Recognition (`voxnexus-sherpa-mnn-cli`)
 
-Pass any `16 kHz` mono WAV clip to run `60 ms` real-time streaming simulation or one-shot offline recognition from the **exact same model directory** (reporting cold load time, first-token latency, RTF, and peak RSS/PSS memory):
+Pass any `16 kHz` mono WAV clip to run `60 ms` real-time streaming simulation or offline recognition (reporting cold load time, first-token latency, RTF, and peak RSS/PSS memory). In `--mode offline`, `voxnexus-sherpa-mnn-cli` automatically inspects `encoder.mnn` via `Module::extractInfo` and routes full-context `mnn-offline/` directories directly to `SherpaMnnOfflineRecognizer` (`OfflineTransducer`), while running dual-mode `mnn/` directories in one-shot / VAD-segmented mode:
 
 ```bash
+# Streaming mode (60 ms chunks on mnn/)
 ./build/macos-arm64/sdk/bin/voxnexus-sherpa-mnn-cli --mode streaming --model-dir ./models/zh --wav /path/to/zh_16k.wav --threads 2
-```
 
-```bash
+# Offline mode (works out of the box with BOTH ./models/zh-offline [full-context] and ./models/zh [streaming])
+./build/macos-arm64/sdk/bin/voxnexus-sherpa-mnn-cli --mode offline --model-dir ./models/zh-offline --wav /path/to/zh_16k.wav --threads 2 --json
 ./build/macos-arm64/sdk/bin/voxnexus-sherpa-mnn-cli --mode offline --model-dir ./models/en --wav /path/to/en_16k.wav --threads 2 --json
 ```
 
-*(On Linux or when using an extracted prebuilt tarball, replace the binary path with `./build/linux-x64/sdk/bin/voxnexus-sherpa-mnn-cli` or `./VoxNexus-sherpa-mnn-v0.1.0-linux-x64/bin/voxnexus-sherpa-mnn-cli`.)*
+*(On Linux or when using an extracted prebuilt tarball, replace the binary path with `./build/linux-x64/sdk/bin/voxnexus-sherpa-mnn-cli` or `./VoxNexus-sherpa-mnn-v0.1.1-linux-x64/bin/voxnexus-sherpa-mnn-cli`.)*
 
 ---
 
@@ -283,28 +286,28 @@ You can compile `voxnexus-sherpa-mnn-cli` and `examples/c-api-minimal` directly 
 cmake -S . -B build-cli -DVOXNEXUS_SDK_DIR=/path/to/sdk -DVOXNEXUS_LINK_STATIC=OFF && cmake --build build-cli -j4
 ```
 
-### 5.3 Prebuilt Release Tarballs & SHA-256 Checksums (`v0.1.0`)
+### 5.3 Prebuilt Release Tarballs & SHA-256 Checksums (`v0.1.1`)
 
 | Release Artifact | Size | Target Platform & Contents | SHA-256 Checksum |
 | --- | ---: | --- | --- |
-| `VoxNexus-sherpa-mnn-v0.1.0-linux-x64.tar.gz` | `8.65 MB` | Linux `x86_64` (glibc 2.35+, `$ORIGIN/../lib` RPATH): `bin/voxnexus-sherpa-mnn-cli` + `.so` + `.a` + `include/` | `7bd45dc5b891d9d2a6b02f5c53b75f1cd1ee3ca1d339eada5102e92b43b65eca` |
-| `VoxNexus-sherpa-mnn-v0.1.0-linux-arm64.tar.gz` | `8.32 MB` | Linux `arm64` / `aarch64` (glibc 2.35+, `$ORIGIN/../lib` RPATH): `bin/voxnexus-sherpa-mnn-cli` + `.so` + `.a` + `include/` | `61747e2e771f19a44e58c4aa61512e641175788afe44df433fd106d9a534a570` |
-| `VoxNexus-sherpa-mnn-v0.1.0-macos-arm64.tar.gz` | `6.35 MB` | macOS `arm64` Apple Silicon (macOS 11.0+): `bin/voxnexus-sherpa-mnn-cli` + `.dylib` + `.a` + `include/` | `d2b132e447e3db0b4bdd1241ca8170ccdc38c1d3b7b00767e9f2d60bba81c719` |
-| `VoxNexus-sherpa-mnn-v0.1.0-macos-x64.tar.gz` | `7.43 MB` | macOS `x86_64` Intel (macOS 11.0+, AVX2): `bin/voxnexus-sherpa-mnn-cli` + `.dylib` + `.a` + `include/` | `3a7e83b3788c4032483545c3adaec426a8a20ae0574411ba0be37e2daa27ba7f` |
-| `VoxNexus-sherpa-mnn-v0.1.0-windows-x64.tar.gz` | `9.64 MB` | Windows `x86_64` (64-bit PE64, zero external runtime DLLs): `bin/voxnexus-sherpa-mnn-cli.exe` + `.dll` + `.dll.a` + `.a` + `include/` | `ec23b527910716016d60aebc2dd7958a5f3dd7514503a295418d5cfd839a6deb` |
-| `VoxNexus-sherpa-mnn-v0.1.0-android-arm64-v8a.tar.gz` | `7.72 MB` | Android `arm64-v8a` (API 24+, 16 KB aligned): `libMNN.so` + `libsherpa-mnn-c-api.so` + `.a` + `include/` + JNI example | `b93ac2282fc4011d6f94eff3a3b4711c575e611849553b0400314e1122b8f139` |
-| `VoxNexus-sherpa-mnn-v0.1.0-android-armeabi-v7a.tar.gz` | `7.01 MB` | Android `armeabi-v7a` (API 21+, 32-bit NEON): `libMNN.so` + `libsherpa-mnn-c-api.so` + `.a` + `include/` + JNI example | `7ef3c78bd41b4879d6563d42bfa30e66a54805338a306ad71fcc0299e1aacc97` |
-| `VoxNexus-sherpa-mnn-v0.1.0-android-x86_64.tar.gz` | `8.04 MB` | Android `x86_64` Emulator/Chromebook (API 24+, 16 KB aligned): `libMNN.so` + `libsherpa-mnn-c-api.so` + `.a` + `include/` + JNI example | `0155e968c9335a661e4701918c5e2e48f14078d5566ed09a39bb887aea3ffe41` |
-| `VoxNexus-sherpa-mnn-v0.1.0-ios-arm64.tar.gz` | `4.38 MB` | iOS `arm64` Device Static SDK (iOS 14.0+, ARMv8.2): `libMNN.a` + `libsherpa-mnn-c-api.a` + frontend/decoder `.a` + `include/` | `31b809f6d1a8c8681d86ea2bbe5146f3bc1ba2ec890aa19830672ddf6fffd4ce` |
-| `VoxNexus-sherpa-mnn-v0.1.0-ios-xcframework.tar.gz` | `13.31 MB` | Apple `VoxNexusSherpaMnn.xcframework` (iOS 14.0+ `ios-arm64` device + universal `ios-arm64_x86_64-simulator` + `Headers/`) | `81edcc719ffe1af4fdde7a8a74188b060c54b18e4489d51d3efdf0bf6e31c2bc` |
+| `VoxNexus-sherpa-mnn-v0.1.1-linux-x64.tar.gz` | `8.98 MB` | Linux `x86_64` (glibc 2.35+, `$ORIGIN/../lib` RPATH): `bin/voxnexus-sherpa-mnn-cli` + `.so` + `.a` + `include/` | `e3aaf6ef5b2beffba1500df4e077e98e9d9a2c8c3a64480176a910bc448e8977` |
+| `VoxNexus-sherpa-mnn-v0.1.1-linux-arm64.tar.gz` | `8.26 MB` | Linux `arm64` / `aarch64` (glibc 2.35+, `$ORIGIN/../lib` RPATH): `bin/voxnexus-sherpa-mnn-cli` + `.so` + `.a` + `include/` | `978f4879f02622005bc36894e9974ae5d18c48b32ad9f1ad42458dc3473780f6` |
+| `VoxNexus-sherpa-mnn-v0.1.1-macos-arm64.tar.gz` | `6.39 MB` | macOS `arm64` Apple Silicon (macOS 11.0+): `bin/voxnexus-sherpa-mnn-cli` + `.dylib` + `.a` + `include/` | `2c8821fda37d040344819e880385f38718e2c4d987e0733368841f4d0c19e4a3` |
+| `VoxNexus-sherpa-mnn-v0.1.1-macos-x64.tar.gz` | `7.47 MB` | macOS `x86_64` Intel (macOS 11.0+, AVX2): `bin/voxnexus-sherpa-mnn-cli` + `.dylib` + `.a` + `include/` | `019f1cc25b10f79bfe475ddbd1edd4b24a3bb07610a3227e592a4764ddcfa09f` |
+| `VoxNexus-sherpa-mnn-v0.1.1-windows-x64.tar.gz` | `9.58 MB` | Windows `x86_64` (64-bit PE64, zero external runtime DLLs): `bin/voxnexus-sherpa-mnn-cli.exe` + `.dll` + `.dll.a` + `.a` + `include/` | `9c54781634b6c2dce867cd7f780ba1bc7a0375f6b341ac235ba1665ae4a789c4` |
+| `VoxNexus-sherpa-mnn-v0.1.1-android-arm64-v8a.tar.gz` | `7.77 MB` | Android `arm64-v8a` (API 24+, 16 KB aligned): `libMNN.so` + `libsherpa-mnn-c-api.so` + `.a` + `include/` + JNI example | `125bb4b3c1d2213192bee5a82746f82489bc3300709b6ab752a311c36f93f7d6` |
+| `VoxNexus-sherpa-mnn-v0.1.1-android-armeabi-v7a.tar.gz` | `7.06 MB` | Android `armeabi-v7a` (API 21+, 32-bit NEON): `libMNN.so` + `libsherpa-mnn-c-api.so` + `.a` + `include/` + JNI example | `87430c79df7d412de9a89c3cad5a97c741f8b596bd0bc95500ccfa313989bd51` |
+| `VoxNexus-sherpa-mnn-v0.1.1-android-x86_64.tar.gz` | `8.08 MB` | Android `x86_64` Emulator/Chromebook (API 24+, 16 KB aligned): `libMNN.so` + `libsherpa-mnn-c-api.so` + `.a` + `include/` + JNI example | `872ded2e8833bdcbdab2b3e99747418e03fdf2b5f7aa747515a5d77aca99e649` |
+| `VoxNexus-sherpa-mnn-v0.1.1-ios-arm64.tar.gz` | `4.39 MB` | iOS `arm64` Device Static SDK (iOS 14.0+, ARMv8.2): `libMNN.a` + `libsherpa-mnn-c-api.a` + frontend/decoder `.a` + `include/` | `d1b7c83b20fa17f1d1eeba0a251f3a8a077e761b91de11d723c5dafbd0b201ce` |
+| `VoxNexus-sherpa-mnn-v0.1.1-ios-xcframework.tar.gz` | `13.36 MB` | Apple `VoxNexusSherpaMnn.xcframework` (iOS 14.0+ `ios-arm64` device + universal `ios-arm64_x86_64-simulator` + `Headers/`) | `2a064807a13f457a8018233f232075d8edcf44646a2bca15e23d3e166199005b` |
 | `silero_vad.mnn` | `2.21 MB` | `Silero VAD` MNN 3.6.2 voice activity detector graph (MIT, used by `--vad-model` & client apps) | `2e27263da684909d132e75cb6b8a93fd312467c1e0609c7a61468b1fef13155b` |
-| `VoxNexus-sherpa-mnn-v0.1.0.cdx.json` | `14.1 KB` | CycloneDX 1.5 Software Bill of Materials (SBOM) | `759c5bc39b1cbbb4cfbd4fc1a8dabafbe9e93062ca3631a93f44495be9ccda08` |
+| `VoxNexus-sherpa-mnn-v0.1.1.cdx.json` | `14.1 KB` | CycloneDX 1.5 Software Bill of Materials (SBOM) | `3a1ba935d73a650bfd2d2be6aee8cc4e00a59e764d19d58f10dde64e101ae85c` |
 
 ### 5.4 `voxnexus-sherpa-mnn-cli` Option Reference
 
 | CLI Flag | Default | Description |
 | --- | :---: | --- |
-| `--mode <streaming\|offline>` | `streaming` | `streaming` feeds chunked real-time frames; `offline` runs whole-utterance or VAD-segmented transcription using the same transducer weights |
+| `--mode <streaming\|offline>` | `streaming` | `streaming` feeds chunked real-time frames (`mnn/`); `offline` automatically detects full-context `mnn-offline/` (`SherpaMnnOfflineRecognizer`) or runs one-shot / VAD-segmented transcription on `mnn/` |
 | `--model-dir <dir>` | *(Required)* | Directory containing `encoder.mnn`, `decoder.mnn`, `joiner.mnn`, and `tokens.txt` |
 | `--wav <file.wav>` | *(Required)* | Input `16 kHz` WAV file (`16-bit PCM` or `32-bit IEEE float`; multi-channel audio is automatically downmixed to mono) |
 | `--vad-model <silero_vad.mnn>` | *(None)* | Optional `Silero VAD` MNN model for speech segmentation (`--vad-threshold 0.5`, `--vad-min-silence 0.25`, `--vad-min-speech 0.15`, `--vad-max-speech 20.0`) |
@@ -313,9 +316,9 @@ cmake -S . -B build-cli -DVOXNEXUS_SDK_DIR=/path/to/sdk -DVOXNEXUS_LINK_STATIC=O
 | `--decoding-method <str>` | `modified_beam_search` | Decoding algorithm: `modified_beam_search` or `greedy_search` |
 | `--max-active-paths <int>` | `4` | Beam width for `modified_beam_search` |
 | `--blank-penalty <float>` | Auto | Transducer blank penalty; defaults automatically to `0.6` for CJK `tokens.txt` and `0.0` for English BPE |
-| `--model-type <str>` | `zipformer2` | Online transducer architecture identifier |
+| `--model-type <str>` | `zipformer2` | Transducer architecture identifier (`zipformer2`, `zipformer`, `conformer`, `transducer`) |
 | `--encoder` / `--decoder` / `--joiner` / `--tokens` | *(None)* | Explicit file path overrides for individual transducer components |
-| `--offline-recognizer` | `false` | Use standalone `SherpaMnnOfflineRecognizer` in `--mode offline` (with `--offline-paraformer`, `--offline-nemo-ctc`, or `--offline-sense-voice`) |
+| `--offline-recognizer` | Auto | Force standalone `SherpaMnnOfflineRecognizer` in `--mode offline` (auto-enabled for 2-input full-context `encoder.mnn`, `--offline-paraformer`, `--offline-nemo-ctc`, or `--offline-sense-voice`) |
 | `--json` | `false` | Emit machine-readable JSON output including transcript, RTF, latencies, and RSS/PSS memory |
 | `--debug` | `false` | Enable verbose engine debug logging |
 

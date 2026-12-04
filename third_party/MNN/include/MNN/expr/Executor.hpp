@@ -34,6 +34,7 @@ public:
 
     private:
         friend class Executor;
+        friend class RuntimeManager;
         explicit Activation(const RuntimeInfo& info);
         RuntimeInfo mRuntimeInfo;
         std::unique_ptr<RuntimeExecuteWrap> mRuntimeWrap;
@@ -147,6 +148,7 @@ public:
         // Keep Runtime::pMeta in sync for backend runtimes that still read it during onCreate.
         // Session also sets the meta on created Backends through the common backend creation path.
         void applyMetaToRuntime() const;
+        std::shared_ptr<Activation> activte() const;
         bool getInfo(Interpreter::SessionInfoCode code, void* ptr);
         static bool getDeviceInfo(const std::string& deviceKey, const MNNForwardType type, std::string& deviceValue);
         BackendConfig* getBnConfig();

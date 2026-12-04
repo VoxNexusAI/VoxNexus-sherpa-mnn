@@ -1,6 +1,8 @@
 // sherpa-mnn/csrc/offline-recognizer-impl.cc
 //
 // Copyright (c)  2023  Xiaomi Corporation
+// Modifications Copyright (c) 2026 VoxNexus (Apache-2.0)
+// Modified in VoxNexus-sherpa-mnn for zero-copy model loading and transducer inference optimization.
 
 #include "sherpa-mnn/csrc/offline-recognizer-impl.h"
 
@@ -69,7 +71,8 @@ std::unique_ptr<OfflineRecognizerImpl> OfflineRecognizerImpl::Create(
   //  1. transducer and nemo_transducer
   if (!config.model_config.model_type.empty()) {
     const auto &model_type = config.model_config.model_type;
-    if (model_type == "transducer") {
+    if (model_type == "transducer" || model_type == "conformer" ||
+        model_type == "zipformer" || model_type == "zipformer2") {
       return std::make_unique<OfflineRecognizerTransducerImpl>(config);
     } else if (model_type == "nemo_transducer") {
       return std::make_unique<OfflineRecognizerTransducerNeMoImpl>(config);
@@ -120,17 +123,41 @@ std::unique_ptr<OfflineRecognizerImpl> OfflineRecognizerImpl::Create(
     exit(-1);
   }
 
-  auto buf = ReadFile(model_filename);
+  MNNMeta meta_data;
+  {
+    MappedFile mapped_model(model_filename);
+    MNN::Express::Module::Info info;
+    if (MNN::Express::Module::extractInfo(mapped_model.Bytes(),
+                                          mapped_model.Size(), &info)) {
+      meta_data = std::move(info.metaData);
+    } else {
+      std::shared_ptr<MNN::Express::Executor::RuntimeManager> sess_opts;
+      auto encoder_sess = std::unique_ptr<MNN::Express::Module>(
+          MNN::Express::Module::load({}, {}, mapped_model.Bytes(),
+                                     mapped_model.Size(), sess_opts));
+      if (encoder_sess && encoder_sess->getInfo()) {
+        meta_data = encoder_sess->getInfo()->metaData;
+      }
+    }
+  }
 
-  auto encoder_sess =
-      std::unique_ptr<MNN::Express::Module>(MNN::Express::Module::load({}, {},  (const uint8_t*)buf.data(), buf.size(), sess_opts));
-
-  MNNMeta meta_data = encoder_sess->getInfo()->metaData;
-
-  MNNAllocator* allocator;  // used in the macro below
+  MNNAllocator* allocator = nullptr;  // used in the macro below
 
   auto model_type =
       LookupCustomModelMetaData(meta_data, "model_type", allocator);
+  if (model_type.empty() &&
+      !config.model_config.transducer.encoder_filename.empty() &&
+      !config.model_config.transducer.decoder_filename.empty() &&
+      !config.model_config.transducer.joiner_filename.empty()) {
+    MappedFile decoder_model(config.model_config.transducer.decoder_filename);
+    MNN::Express::Module::Info dec_info;
+    if (MNN::Express::Module::extractInfo(decoder_model.Bytes(),
+                                          decoder_model.Size(), &dec_info) &&
+        dec_info.outputNames.size() > 1) {
+      return std::make_unique<OfflineRecognizerTransducerNeMoImpl>(config);
+    }
+    return std::make_unique<OfflineRecognizerTransducerImpl>(config);
+  }
   if (model_type.empty()) {
     SHERPA_ONNX_LOGE(
         "No model_type in the metadata!\n\n"
@@ -173,8 +200,8 @@ std::unique_ptr<OfflineRecognizerImpl> OfflineRecognizerImpl::Create(
     exit(-1);
   }
 
-  if (model_type == "conformer" || model_type == "zipformer" ||
-      model_type == "zipformer2") {
+  if (model_type == "transducer" || model_type == "conformer" ||
+      model_type == "zipformer" || model_type == "zipformer2") {
     return std::make_unique<OfflineRecognizerTransducerImpl>(config);
   }
 
@@ -254,7 +281,8 @@ std::unique_ptr<OfflineRecognizerImpl> OfflineRecognizerImpl::Create(
   //  1. transducer and nemo_transducer
   if (!config.model_config.model_type.empty()) {
     const auto &model_type = config.model_config.model_type;
-    if (model_type == "transducer") {
+    if (model_type == "transducer" || model_type == "conformer" ||
+        model_type == "zipformer" || model_type == "zipformer2") {
       return std::make_unique<OfflineRecognizerTransducerImpl>(mgr, config);
     } else if (model_type == "nemo_transducer") {
       return std::make_unique<OfflineRecognizerTransducerNeMoImpl>(mgr, config);
@@ -303,17 +331,41 @@ std::unique_ptr<OfflineRecognizerImpl> OfflineRecognizerImpl::Create(
     exit(-1);
   }
 
-  auto buf = ReadFile(mgr, model_filename);
+  MNNMeta meta_data;
+  {
+    MappedFile mapped_model(mgr, model_filename);
+    MNN::Express::Module::Info info;
+    if (MNN::Express::Module::extractInfo(mapped_model.Bytes(),
+                                          mapped_model.Size(), &info)) {
+      meta_data = std::move(info.metaData);
+    } else {
+      std::shared_ptr<MNN::Express::Executor::RuntimeManager> sess_opts;
+      auto encoder_sess = std::unique_ptr<MNN::Express::Module>(
+          MNN::Express::Module::load({}, {}, mapped_model.Bytes(),
+                                     mapped_model.Size(), sess_opts));
+      if (encoder_sess && encoder_sess->getInfo()) {
+        meta_data = encoder_sess->getInfo()->metaData;
+      }
+    }
+  }
 
-  auto encoder_sess =
-      std::unique_ptr<MNN::Express::Module>(MNN::Express::Module::load({}, {},  (const uint8_t*)buf.data(), buf.size(), sess_opts));
-
-  MNNMeta meta_data = encoder_sess->getInfo()->metaData;
-
-  MNNAllocator* allocator;  // used in the macro below
+  MNNAllocator* allocator = nullptr;  // used in the macro below
 
   auto model_type =
       LookupCustomModelMetaData(meta_data, "model_type", allocator);
+  if (model_type.empty() &&
+      !config.model_config.transducer.encoder_filename.empty() &&
+      !config.model_config.transducer.decoder_filename.empty() &&
+      !config.model_config.transducer.joiner_filename.empty()) {
+    MappedFile decoder_model(mgr, config.model_config.transducer.decoder_filename);
+    MNN::Express::Module::Info dec_info;
+    if (MNN::Express::Module::extractInfo(decoder_model.Bytes(),
+                                          decoder_model.Size(), &dec_info) &&
+        dec_info.outputNames.size() > 1) {
+      return std::make_unique<OfflineRecognizerTransducerNeMoImpl>(mgr, config);
+    }
+    return std::make_unique<OfflineRecognizerTransducerImpl>(mgr, config);
+  }
   if (model_type.empty()) {
     SHERPA_ONNX_LOGE(
         "No model_type in the metadata!\n\n"
@@ -356,8 +408,8 @@ std::unique_ptr<OfflineRecognizerImpl> OfflineRecognizerImpl::Create(
     exit(-1);
   }
 
-  if (model_type == "conformer" || model_type == "zipformer" ||
-      model_type == "zipformer2") {
+  if (model_type == "transducer" || model_type == "conformer" ||
+      model_type == "zipformer" || model_type == "zipformer2") {
     return std::make_unique<OfflineRecognizerTransducerImpl>(mgr, config);
   }
 

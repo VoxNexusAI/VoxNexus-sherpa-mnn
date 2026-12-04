@@ -93,6 +93,9 @@ cp -f "${OUT_DIR}/sherpa-install/lib/"*.dylib "${SDK_DIR}/lib/"
 cp -f "${OUT_DIR}/sherpa-build/lib/"*.a "${SDK_DIR}/lib/"
 for dylib_f in "${SDK_DIR}/lib/"*.dylib; do
   install_name_tool -delete_rpath "${OUT_DIR}/mnn-shared-install/lib" "${dylib_f}" 2>/dev/null || true
+  if [[ "$(basename "${dylib_f}")" != "libMNN.dylib" ]]; then
+    install_name_tool -add_rpath "@loader_path" "${dylib_f}" 2>/dev/null || true
+  fi
   strip -x "${dylib_f}"
   codesign -f -s - "${dylib_f}" >/dev/null 2>&1 || true
 done
@@ -112,6 +115,13 @@ cmake -S "${REPO_ROOT}" -B "${OUT_DIR}/cli-build" \
   -DCMAKE_INSTALL_PREFIX="${SDK_DIR}"
 cmake --build "${OUT_DIR}/cli-build" -j "${JOBS}"
 cmake --install "${OUT_DIR}/cli-build"
+strip -x "${SDK_DIR}/bin/voxnexus-sherpa-mnn-cli"
+codesign -f -s - "${SDK_DIR}/bin/voxnexus-sherpa-mnn-cli" >/dev/null 2>&1 || true
+mkdir -p "${SDK_DIR}/examples"
+cp -R "${REPO_ROOT}/examples/c-api-minimal" "${SDK_DIR}/examples/"
+if [[ -d "${REPO_ROOT}/licenses" ]]; then
+  cp -R "${REPO_ROOT}/licenses" "${SDK_DIR}/"
+fi
 cp -f "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/NOTICE" "${REPO_ROOT}/README.md" "${SDK_DIR}/"
 
 echo "=== macOS arm64 SDK & CLI ready at: ${SDK_DIR} ==="

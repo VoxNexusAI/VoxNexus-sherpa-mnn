@@ -96,8 +96,15 @@ class OfflineTransducerModel::Impl {
 
   int32_t VocabSize() const { return vocab_size_; }
   int32_t ContextSize() const { return context_size_; }
-  int32_t SubsamplingFactor() const { return 4; }
+  int32_t SubsamplingFactor() const { return subsampling_factor_; }
   MNNAllocator *Allocator() { return allocator_; }
+
+  std::shared_ptr<MNN::Express::Executor::Activation> Activate() const {
+    if (sess_opts_.pManager != nullptr) {
+      return sess_opts_.pManager->activte();
+    }
+    return MNN::Express::ExecutorScope::Current()->activte();
+  }
 
   MNN::Express::VARP BuildDecoderInput(
       const std::vector<OfflineTransducerDecoderResult> &results,
@@ -169,6 +176,10 @@ class OfflineTransducerModel::Impl {
       SHERPA_ONNX_LOGE("%s\n", os.str().c_str());
 #endif
     }
+
+    MNNAllocator *allocator = nullptr;
+    SHERPA_ONNX_READ_META_DATA_WITH_DEFAULT(subsampling_factor_,
+                                            "subsampling_factor", 4);
   }
 
   void InitDecoder(void *model_data, size_t model_data_length) {
@@ -243,8 +254,9 @@ class OfflineTransducerModel::Impl {
   std::vector<std::string> joiner_output_names_;
   std::vector<const char *> joiner_output_names_ptr_;
 
-  int32_t vocab_size_ = 0;    // initialized in InitDecoder
-  int32_t context_size_ = 0;  // initialized in InitDecoder
+  int32_t vocab_size_ = 0;          // initialized in InitDecoder
+  int32_t context_size_ = 0;        // initialized in InitDecoder
+  int32_t subsampling_factor_ = 4;  // initialized in InitEncoder
 };
 
 OfflineTransducerModel::OfflineTransducerModel(const OfflineModelConfig &config)
@@ -283,6 +295,11 @@ int32_t OfflineTransducerModel::SubsamplingFactor() const {
 
 MNNAllocator *OfflineTransducerModel::Allocator() const {
   return impl_->Allocator();
+}
+
+std::shared_ptr<MNN::Express::Executor::Activation>
+OfflineTransducerModel::Activate() const {
+  return impl_->Activate();
 }
 
 MNN::Express::VARP OfflineTransducerModel::BuildDecoderInput(

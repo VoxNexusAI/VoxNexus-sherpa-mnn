@@ -17,19 +17,31 @@
 #include <string>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <sys/resource.h>
 #elif defined(__linux__)
 #include <sys/resource.h>
-#include <unistd.h>
 #endif
 
+#include <MNN/expr/Module.hpp>
 #include "sherpa-mnn/c-api/c-api.h"
 
 namespace {
 
-constexpr const char *kVersion = "0.1.0";
+constexpr const char *kVersion = "0.1.1";
 constexpr const char *kHfZhUrl = "https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1";
 constexpr const char *kHfEnUrl = "https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1";
 
@@ -43,6 +55,7 @@ struct CliOptions {
   std::string vad_model;
   std::string wav_path;
   std::string model_type = "zipformer2";
+  bool has_explicit_model_type = false;
   std::string decoding_method = "modified_beam_search";
   std::string provider = "cpu";
 
@@ -134,6 +147,97 @@ bool FileExists(const std::string &path) {
   return f.good();
 }
 
+struct EncoderGraphProbe {
+  bool ok = false;
+  size_t num_inputs = 0;
+  size_t num_outputs = 0;
+  std::string model_type;
+  bool has_decode_chunk_len = false;
+
+  bool IsFullContextOfflineTransducer() const {
+    return ok && !has_decode_chunk_len &&
+           (num_inputs == 2 || (num_inputs == 0 && num_outputs == 2));
+  }
+
+  bool IsStreamingStatefulTransducer() const {
+    return ok && (num_inputs > 2 || num_outputs > 2 || has_decode_chunk_len);
+  }
+};
+
+EncoderGraphProbe ProbeEncoderMnn(const std::string &path) {
+  EncoderGraphProbe res;
+  if (path.empty()) return res;
+
+  MNN::Express::Module::Info info;
+  bool extracted = false;
+
+#if defined(_WIN32)
+  HANDLE hFile = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                             nullptr);
+  if (hFile != INVALID_HANDLE_VALUE) {
+    LARGE_INTEGER fsz{};
+    if (GetFileSizeEx(hFile, &fsz) && fsz.QuadPart > 8) {
+      HANDLE hMap =
+          CreateFileMappingA(hFile, nullptr, PAGE_READONLY, 0, 0, nullptr);
+      if (hMap != nullptr) {
+        const void *view = MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 0);
+        if (view != nullptr) {
+          extracted = MNN::Express::Module::extractInfo(
+              static_cast<const uint8_t *>(view),
+              static_cast<size_t>(fsz.QuadPart), &info);
+          UnmapViewOfFile(view);
+        }
+        CloseHandle(hMap);
+      }
+    }
+    CloseHandle(hFile);
+  }
+#else
+  int fd = ::open(path.c_str(), O_RDONLY);
+  if (fd >= 0) {
+    struct stat st {};
+    if (::fstat(fd, &st) == 0 && st.st_size > 8) {
+      const size_t len = static_cast<size_t>(st.st_size);
+      void *addr = ::mmap(nullptr, len, PROT_READ, MAP_PRIVATE, fd, 0);
+      if (addr != MAP_FAILED) {
+        extracted = MNN::Express::Module::extractInfo(
+            static_cast<const uint8_t *>(addr), len, &info);
+        ::munmap(addr, len);
+      }
+    }
+    ::close(fd);
+  }
+#endif
+
+  if (!extracted) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (f.good()) {
+      const std::streamsize sz = f.tellg();
+      if (sz > 8) {
+        f.seekg(0, std::ios::beg);
+        std::vector<uint8_t> buf(static_cast<size_t>(sz));
+        if (f.read(reinterpret_cast<char *>(buf.data()), sz)) {
+          extracted = MNN::Express::Module::extractInfo(buf.data(), buf.size(),
+                                                        &info);
+        }
+      }
+    }
+  }
+
+  if (!extracted) return res;
+  res.ok = true;
+  res.num_inputs = info.inputNames.size();
+  res.num_outputs = info.outputNames.size();
+  auto it_type = info.metaData.find("model_type");
+  if (it_type != info.metaData.end()) {
+    res.model_type = it_type->second;
+  }
+  res.has_decode_chunk_len =
+      (info.metaData.find("decode_chunk_len") != info.metaData.end());
+  return res;
+}
+
 float InferDefaultBlankPenalty(const std::string &tokens_path) {
   std::ifstream f(tokens_path, std::ios::binary);
   if (!f.good()) return 0.0f;
@@ -176,6 +280,7 @@ void PrintRegistrationGateGuide(FILE *out) {
       "    3. Download the model directory using the helper script:\n"
       "       ./scripts/download-hf-model.sh zh --token <HF_TOKEN> --out-dir ./models/zh\n"
       "       ./scripts/download-hf-model.sh en --token <HF_TOKEN> --out-dir ./models/en\n"
+      "       ./scripts/download-hf-model.sh zh --variant offline --token <HF_TOKEN> --out-dir ./models/zh-offline\n"
       "================================================================================\n\n",
       kHfZhUrl, kHfEnUrl);
 }
@@ -189,8 +294,9 @@ void PrintUsage(const char *prog, FILE *out) {
       "  %s --model-dir <dir> --wav <audio_16k.wav> [--mode streaming|offline] [options]\n\n"
       "Core Options:\n"
       "  --mode <streaming|offline>   Inference mode (default: streaming).\n"
-      "                               Both modes natively support the same single streaming\n"
-      "                               Zipformer2-Transducer model directory!\n"
+      "                               Supports both shared streaming Zipformer2-Transducer\n"
+      "                               directories (mnn/) and auto-detected full-context\n"
+      "                               offline transducer directories (mnn-offline/).\n"
       "  --model-dir <dir>            Directory containing encoder.mnn, decoder.mnn,\n"
       "                               joiner.mnn, and tokens.txt.\n"
       "  --wav <file.wav>             Input 16 kHz mono 16-bit PCM WAV file.\n"
@@ -461,6 +567,7 @@ int main(int argc, char **argv) {
       opts.has_explicit_blank_penalty = true;
     } else if (arg == "--model-type") {
       opts.model_type = need_val("--model-type");
+      opts.has_explicit_model_type = true;
     } else if (arg == "--provider") {
       opts.provider = need_val("--provider");
     } else if (arg == "--offline-recognizer" || arg == "--use-offline-recognizer") {
@@ -574,6 +681,36 @@ int main(int argc, char **argv) {
     return 3;
   }
 
+  EncoderGraphProbe enc_probe;
+  if (!has_standalone_offline_model) {
+    enc_probe = ProbeEncoderMnn(opts.encoder);
+    if (enc_probe.IsFullContextOfflineTransducer()) {
+      if (opts.mode == "streaming") {
+        std::fprintf(
+            stderr,
+            "ERROR: Non-streaming full-context encoder detected (%s; %zu inputs [x, x_lens]).\n"
+            "  '--mode streaming' requires a streaming stateful encoder with cache inputs ('mnn/').\n"
+            "  To run full-context offline inference with this model, pass:\n"
+            "    --mode offline\n"
+            "  Or download the streaming model variant via:\n"
+            "    ./scripts/download-hf-model.sh <zh|en> --variant streaming --token <HF_TOKEN>\n",
+            opts.encoder.c_str(),
+            enc_probe.num_inputs > 0 ? enc_probe.num_inputs : enc_probe.num_outputs);
+        return 2;
+      }
+      opts.use_offline_recognizer = true;
+    } else if (enc_probe.IsStreamingStatefulTransducer() &&
+               opts.mode == "offline" && opts.use_offline_recognizer) {
+      std::fprintf(
+          stderr,
+          "ERROR: Streaming stateful encoder detected (%s; %zu inputs).\n"
+          "  Omit '--offline-recognizer' to run '--mode offline' on a streaming Zipformer2-Transducer\n"
+          "  directory, or download the full-context offline variant via '--variant offline'.\n",
+          opts.encoder.c_str(), enc_probe.num_inputs);
+      return 2;
+    }
+  }
+
   AudioBuffer audio;
   if (!LoadWaveFile(opts.wav_path, &audio) || audio.samples.empty()) {
     std::fprintf(stderr, "ERROR: Failed to parse WAV audio file: %s\n",
@@ -623,6 +760,7 @@ int main(int argc, char **argv) {
     std::memset(&ocfg, 0, sizeof(ocfg));
     ocfg.feat_config.sample_rate = 16000;
     ocfg.feat_config.feature_dim = 80;
+    std::string offline_model_type;
     if (!opts.offline_paraformer.empty()) {
       ocfg.model_config.paraformer.model = opts.offline_paraformer.c_str();
     } else if (!opts.offline_nemo_ctc.empty()) {
@@ -635,6 +773,12 @@ int main(int argc, char **argv) {
       ocfg.model_config.transducer.encoder = opts.encoder.c_str();
       ocfg.model_config.transducer.decoder = opts.decoder.c_str();
       ocfg.model_config.transducer.joiner = opts.joiner.c_str();
+      offline_model_type =
+          opts.has_explicit_model_type
+              ? opts.model_type
+              : (!enc_probe.model_type.empty() ? enc_probe.model_type
+                                               : std::string("transducer"));
+      ocfg.model_config.model_type = offline_model_type.c_str();
     }
     ocfg.model_config.tokens = opts.tokens.c_str();
     ocfg.model_config.num_threads = opts.num_threads;

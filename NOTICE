@@ -42,20 +42,27 @@ Summary of Modifications in VoxNexus-sherpa-mnn
 - Zero-Copy Model Loading & FlatBuffer Inspection:
   * Added `MNN::Express::Module::extractInfo` (`Module.hpp`, `Module.cpp`) to read
     input/output names and model metadata directly from the FlatBuffer header
-    without duplicate full-graph module loads.
+    without duplicate full-graph module loads (`online-recognizer-impl.cc`,
+    `offline-recognizer-impl.cc`).
   * Added POSIX `mmap` (`MappedFile` in `file-utils.h` / `file-utils.cc`) and
     Android `AAsset_getBuffer` zero-copy model file loading.
   * Borrowed read-only FlatBuffer buffers (`AutoStorage.h`, `PipelineModule.cpp`,
     `StaticModule.cpp`) during weight rearrangement to cut cold-start peak memory.
 - Transducer Streaming & Offline Inference Optimization:
-  * In-place single-stream encoder state reuse (`online-zipformer2-transducer-model.*`,
+  * In-place single-stream encoder state reuse and zero-copy offline sequence
+    framing (`online-zipformer2-transducer-model.*`,
     `online-zipformer-transducer-model.cc`, `online-conformer-transducer-model.cc`,
-    `online-transducer-model.cc`, `offline-transducer-model.cc`).
-  * Context-token suffix decoder embedding cache (`DecoderOutCache`) and ARM NEON
-    vectorized `LogAdd` / top-k beam pruning (`math.h`,
+    `online-transducer-model.cc`, `offline-transducer-model.*`,
+    `offline-recognizer-transducer-impl.h`).
+  * Context-token suffix decoder embedding cache (`DecoderOutCache`), fixed-shape
+    joiner buffers, and ARM NEON vectorized `LogAdd` / `RowLogSumExpTopK` /
+    `ArgMaxWithBlankPenalty` pruning (`math.h`,
     `online-transducer-modified-beam-search-decoder.*`,
-    `online-transducer-greedy-search-decoder.cc`).
-  * Thread scheduling affinity improvements (`ThreadPool.cpp`, `session.cc`).
+    `online-transducer-greedy-search-decoder.cc`,
+    `offline-transducer-modified-beam-search-decoder.cc`,
+    `offline-transducer-greedy-search-decoder.cc`).
+  * Runtime-scoped thread-pool activation and scheduling affinity improvements
+    (`Executor.hpp`, `Executor.cpp`, `ThreadPool.cpp`, `session.cc`).
 - CLI, Build Tooling & SDK Packaging:
   * Added unified `cli/voxnexus-sherpa-mnn-cli.cc` supporting both `--mode streaming`
     and `--mode offline` (plus optional `--vad-model` Silero VAD) on a single

@@ -348,6 +348,17 @@ bool Module::extractInfo(const uint8_t* buffer, size_t length, Module::Info* inf
         info->bizCode = net->bizCode()->str();
     }
     if (nullptr != net->outputName() && net->outputName()->size() > 0) {
+        info->inputNames.clear();
+        for (int i = 0; i < net->oplists()->size(); ++i) {
+            auto op = net->oplists()->GetAs<Op>(i);
+            if (nullptr != op && op->type() == OpType_Input &&
+                nullptr != op->outputIndexes() && op->outputIndexes()->size() > 0) {
+                auto idx = op->outputIndexes()->data()[0];
+                if (idx >= 0 && idx < net->tensorName()->size()) {
+                    info->inputNames.emplace_back(net->tensorName()->GetAsString(idx)->str());
+                }
+            }
+        }
         info->outputNames.clear();
         info->outputNames.reserve(net->outputName()->size());
         for (int i = 0; i < net->outputName()->size(); ++i) {

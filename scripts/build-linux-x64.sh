@@ -120,5 +120,14 @@ if command -v strip >/dev/null 2>&1; then
   strip --strip-unneeded "${SDK_DIR}/bin/voxnexus-sherpa-mnn-cli" || true
 fi
 
+mkdir -p "${SDK_DIR}/examples/c-api-minimal"
+cp -f "${REPO_ROOT}/examples/c-api-minimal/CMakeLists.txt" \
+      "${REPO_ROOT}/examples/c-api-minimal/README.md" \
+      "${REPO_ROOT}/examples/c-api-minimal/main.c" \
+      "${SDK_DIR}/examples/c-api-minimal/"
+if [[ -d "${REPO_ROOT}/licenses" ]]; then
+  mkdir -p "${SDK_DIR}/licenses"
+  cp -R "${REPO_ROOT}/licenses/"* "${SDK_DIR}/licenses/"
+fi
 cp -f "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/NOTICE" "${REPO_ROOT}/README.md" "${SDK_DIR}/"
 echo "=== Linux x64 SDK & CLI ready at: ${SDK_DIR} ==="

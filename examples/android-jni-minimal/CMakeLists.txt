@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Point VOXNEXUS_ANDROID_SDK_DIR to the extracted Android SDK root
-# (e.g. VoxNexus-sherpa-mnn-v0.1.0-android-arm64-v8a or jniLibs/${ANDROID_ABI} layout).
+# (e.g. VoxNexus-sherpa-mnn-v0.1.1-android-arm64-v8a or jniLibs/${ANDROID_ABI} layout).
 if(NOT VOXNEXUS_ANDROID_SDK_DIR)
   message(FATAL_ERROR "Set -DVOXNEXUS_ANDROID_SDK_DIR=/path/to/VoxNexus-sherpa-mnn-android-${ANDROID_ABI}")
 endif()
