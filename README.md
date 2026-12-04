@@ -116,7 +116,7 @@ flowchart TD
     HF_EN["HF Model: voxnexusai/VoxNexus-ASR-en-24M-v1 (24.50 MiB .zip + .mnn/.onnx)"]
     ENG["C/C++ Runtime: VoxNexusAI/VoxNexus-sherpa-mnn v0.1.1 (MNN 3.6.2 + Silero VAD + CLI + 10 SDKs)"]
     DEMO["Client Demos: VoxNexusAI/VoxNexus-ASR-Demo v0.1.0+ (Android / iOS / macOS / Win / Linux / Self-Hosted Web)"]
-    SPC["Web Space: VoxNexusAI/VoxNexus-ASR-Space -> voxnexusai/voxnexus-asr-demo (ctypes + Arena)"]
+    SPC["Web Space: voxnexusai/voxnexus-asr-demo (ctypes + Arena)"]
 
     REG -. "Gated Access & Commercial Registration" .-> HF_ZH
     REG -. "Gated Access & Commercial Registration" .-> HF_EN
@@ -139,7 +139,7 @@ flowchart TD
 | **3. English Edge Model Weights** | [`voxnexusai/VoxNexus-ASR-en-24M-v1`](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1) | `v1` | Streaming (`mnn/`) & Full-Context Offline (`mnn-offline/`) W8 `.mnn` + FP32 `.onnx` | Exported via standard `MNNConvert 3.6.2 --weightQuantBits 8`; pulled via `./scripts/download-hf-model.sh en [--variant streaming\|offline]` | VoxNexus ASR Community 1.0 |
 | **4. Voice Activity Detector** | [`snakers4/silero-vad`](https://github.com/snakers4/silero-vad) | `v4/v5` | `silero_vad.mnn` (`2.31 MB` release asset) | Open-source Silero VAD exported to MNN 3.6.2; staged via `--with-vad` or `fetch-prebuilt-sdk.sh` | MIT |
 | **5. Multi-Platform Client Demos** | [`VoxNexusAI/VoxNexus-ASR-Demo`](https://github.com/VoxNexusAI/VoxNexus-ASR-Demo) | `v0.1.0` | Native apps (`Android`, `iOS`, `macOS`, `Windows`, `Linux`) + Self-Hosted Web Studio | Each platform directory (`android/`, `ios/`, `macos/`, `windows/`, `linux/`, `web/`) stages `v0.1.0` prebuilt SDKs via `./scripts/fetch-prebuilt-sdk.sh` | Apache-2.0 |
-| **6. Web Evaluation Space** | [`VoxNexusAI/VoxNexus-ASR-Space`](https://github.com/VoxNexusAI/VoxNexus-ASR-Space)<br>[`voxnexusai/voxnexus-asr-demo`](https://huggingface.co/spaces/voxnexusai/voxnexus-asr-demo) | `v0.1.0` | `voxnexus_mnn_wrapper.py` + `runtime/linux-x64/` | Python `ctypes` binding to `linux-x64` `libMNN.so` and `libsherpa-mnn-c-api.so` | Apache-2.0 |
+| **6. Web Evaluation Space** | [`voxnexusai/voxnexus-asr-demo`](https://huggingface.co/spaces/voxnexusai/voxnexus-asr-demo) | `v0.1.0` | Hosted browser evaluation & baseline arena | Python `ctypes` binding to `linux-x64` `libMNN.so` and `libsherpa-mnn-c-api.so` | — |
 | **7. Commercial Registration Portal** | [`voxnexus.ai/community-license/register`](https://voxnexus.ai/community-license/register) | — | Instant commercial registration | Complete registration on the website or via the Hugging Face gated model form before commercial use | Community 1.0 |
 
 ---
